@@ -763,6 +763,404 @@ async function deleteAd(id){
  await loadAds();
 }
 
+// ===============================
+// MCQ PRACTICE TEST SYSTEM
+// ===============================
+
+let selectedMcqTestId = null;
+
+async function loadMcqTests() {
+  const testList = document.getElementById("mcqTestList");
+  const testSelect = document.getElementById("mcqTestSelect");
+  const chapterSelect = document.getElementById("mcqChapter");
+
+  const { data: chapters, error: chapterError } = await db
+    .from("chapters")
+    .select("id,title,subjects(name)")
+    .order("sort_order");
+
+  if (chapterError) {
+    chapterSelect.innerHTML = '<option value="">Could not load chapters</option>';
+  } else {
+    chapterSelect.innerHTML =
+      '<option value="">Select Chapter</option>' +
+      (chapters || []).map(ch => `
+        <option value="${ch.id}">
+          ${safe(ch.subjects?.name || "")} - ${safe(ch.title)}
+        </option>
+      `).join("");
+  }
+
+  const { data, error } = await db
+    .from("mcq_tests")
+    .select("*,chapters(title,subjects(name))")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    testList.textContent = "Error: " + error.message;
+    return;
+  }
+
+  const tests = data || [];
+
+  testSelect.innerHTML =
+    '<option value="">Select Practice Test</option>' +
+    tests.map(t => `
+      <option value="${t.id}">
+        ${safe(t.chapters?.subjects?.name || "")} -
+        ${safe(t.chapters?.title || "")}
+      </option>
+    `).join("");
+
+  if (selectedMcqTestId &&
+      tests.some(t => String(t.id) === String(selectedMcqTestId))) {
+    testSelect.value = String(selectedMcqTestId);
+  } else {
+    selectedMcqTestId = null;
+    testSelect.value = "";
+    document.getElementById("mcqQuestionArea").classList.add("hidden");
+  }
+
+  if (!tests.length) {
+    testList.innerHTML = "<p>No Practice Tests created yet.</p>";
+    return;
+  }
+
+  const counts = await Promise.all(
+    tests.map(t =>
+      db.from("mcq_questions")
+        .select("id", { count: "exact", head: true })
+        .eq("test_id", t.id)
+    )
+  );
+
+  testList.innerHTML = tests.map((t, i) => {
+    const count = counts[i].count ?? 0;
+
+    return `
+      <div class="item">
+        <strong>${safe(t.title)}</strong>
+        <p>
+          ${safe(t.chapters?.subjects?.name || "")} -
+          ${safe(t.chapters?.title || "")}
+        </p>
+        <p>Questions: ${count}/20</p>
+        <p>Status: ${t.is_published ? "Published" : "Unpublished"}</p>
+
+        <button onclick="selectMcqTestById(${t.id})">
+          Manage Questions
+        </button>
+
+        <button class="secondary"
+          onclick="toggleMcqPublish(${t.id},${count})">
+          ${t.is_published ? "Unpublish" : "Publish"}
+        </button>
+
+        <button class="danger"
+          onclick="deleteMcqTest(${t.id})">
+          Delete Test
+        </button>
+      </div>
+    `;
+  }).join("");
+}
+
+async function createMcqTest() {
+  const chapter_id = Number(document.getElementById("mcqChapter").value);
+  const title = document.getElementById("mcqTestTitle").value.trim();
+  const description = document.getElementById("mcqTestDescription").value.trim();
+  const msg = document.getElementById("mcqCreateMsg");
+
+  if (!chapter_id || !title) {
+    msg.textContent = "Select a chapter and enter test title.";
+    return;
+  }
+
+  msg.textContent = "Creating Practice Test...";
+
+  const { error } = await db.from("mcq_tests").insert({
+    chapter_id,
+    title,
+    description: description || null,
+    duration_minutes: 0,
+    is_published: false
+  });
+
+  if (error) {
+    msg.textContent = error.code === "23505"
+      ? "A Practice Test already exists for this Chapter."
+      : error.message;
+    return;
+  }
+
+  msg.textContent = "Practice Test created successfully!";
+  document.getElementById("mcqTestDescription").value = "";
+
+  await loadMcqTests();
+}
+
+function selectMcqTestById(id) {
+  document.getElementById("mcqTestSelect").value = String(id);
+  selectMcqTest();
+}
+
+async function selectMcqTest() {
+  selectedMcqTestId = document.getElementById("mcqTestSelect").value;
+
+  const area = document.getElementById("mcqQuestionArea");
+
+  if (!selectedMcqTestId) {
+    area.classList.add("hidden");
+    return;
+  }
+
+  area.classList.remove("hidden");
+  await loadMcqQuestions();
+}
+
+async function loadMcqQuestions() {
+  if (!selectedMcqTestId) return;
+
+  const box = document.getElementById("mcqQuestionList");
+
+  const { data, error } = await db
+    .from("mcq_questions")
+    .select("*")
+    .eq("test_id", selectedMcqTestId)
+    .order("sort_order")
+    .order("id");
+
+  if (error) {
+    box.textContent = "Error: " + error.message;
+    return;
+  }
+
+  const questions = data || [];
+
+  document.getElementById("mcqQuestionCount").textContent =
+    `Questions: ${questions.length} / 20`;
+
+  const addButton = document.getElementById("mcqAddButton");
+  addButton.disabled = questions.length >= 20;
+  addButton.textContent = questions.length >= 20
+    ? "20 Questions Completed"
+    : "Add Question";
+
+  if (!questions.length) {
+    box.innerHTML = "<p>No questions added yet.</p>";
+    return;
+  }
+
+  box.innerHTML = questions.map((q, i) => `
+    <div class="item">
+      <strong>Q${i + 1}. ${safe(q.question_text)}</strong>
+      <p>A. ${safe(q.option_a)}</p>
+      <p>B. ${safe(q.option_b)}</p>
+      <p>C. ${safe(q.option_c)}</p>
+      <p>D. ${safe(q.option_d)}</p>
+      <p>Correct Answer: ${safe(q.correct_option)}</p>
+      <p>Explanation: ${safe(q.explanation || "None")}</p>
+
+      <button onclick="editMcqQuestion(${q.id})">Edit</button>
+      <button class="danger" onclick="deleteMcqQuestion(${q.id})">
+        Delete
+      </button>
+    </div>
+  `).join("");
+}
+
+async function addMcqQuestion() {
+  if (!selectedMcqTestId) return;
+
+  const question_text = document.getElementById("mcqQuestionText").value.trim();
+  const option_a = document.getElementById("mcqOptionA").value.trim();
+  const option_b = document.getElementById("mcqOptionB").value.trim();
+  const option_c = document.getElementById("mcqOptionC").value.trim();
+  const option_d = document.getElementById("mcqOptionD").value.trim();
+  const correct_option = document.getElementById("mcqCorrect").value;
+  const explanation = document.getElementById("mcqExplanation").value.trim();
+  const msg = document.getElementById("mcqQuestionMsg");
+
+  if (!question_text || !option_a || !option_b || !option_c || !option_d) {
+    msg.textContent = "Please fill in the question and all four options.";
+    return;
+  }
+
+  const { count, error: countError } = await db
+    .from("mcq_questions")
+    .select("id", { count: "exact", head: true })
+    .eq("test_id", selectedMcqTestId);
+
+  if (countError) {
+    msg.textContent = countError.message;
+    return;
+  }
+
+  if (count >= 20) {
+    msg.textContent = "This test already has 20 questions.";
+    return;
+  }
+
+  msg.textContent = "Saving question...";
+
+  const { error } = await db.from("mcq_questions").insert({
+    test_id: Number(selectedMcqTestId),
+    question_text,
+    option_a,
+    option_b,
+    option_c,
+    option_d,
+    correct_option,
+    explanation: explanation || null,
+    sort_order: count
+  });
+
+  if (error) {
+    msg.textContent = error.message;
+    return;
+  }
+
+  [
+    "mcqQuestionText",
+    "mcqOptionA",
+    "mcqOptionB",
+    "mcqOptionC",
+    "mcqOptionD",
+    "mcqExplanation"
+  ].forEach(id => document.getElementById(id).value = "");
+
+  document.getElementById("mcqCorrect").value = "A";
+  msg.textContent = "Question added successfully!";
+
+  await loadMcqQuestions();
+  await loadMcqTests();
+}
+
+async function editMcqQuestion(id) {
+  const { data: q, error: fetchError } = await db
+    .from("mcq_questions")
+    .select("*")
+    .eq("id", id)
+    .single();
+
+  if (fetchError || !q) {
+    alert(fetchError?.message || "Question not found.");
+    return;
+  }
+
+  const question_text = prompt("Question:", q.question_text);
+  if (question_text === null) return;
+
+  const option_a = prompt("Option A:", q.option_a);
+  if (option_a === null) return;
+
+  const option_b = prompt("Option B:", q.option_b);
+  if (option_b === null) return;
+
+  const option_c = prompt("Option C:", q.option_c);
+  if (option_c === null) return;
+
+  const option_d = prompt("Option D:", q.option_d);
+  if (option_d === null) return;
+
+  const correct_option = prompt("Correct option (A, B, C or D):", q.correct_option);
+  if (correct_option === null) return;
+
+  const explanation = prompt("Explanation:", q.explanation || "");
+  if (explanation === null) return;
+
+  const answer = correct_option.trim().toUpperCase();
+
+  if (!question_text.trim() ||
+      !option_a.trim() || !option_b.trim() ||
+      !option_c.trim() || !option_d.trim() ||
+      !["A", "B", "C", "D"].includes(answer)) {
+    alert("Please enter a question, all four options and a valid correct answer.");
+    return;
+  }
+
+  const { error } = await db.from("mcq_questions").update({
+    question_text: question_text.trim(),
+    option_a: option_a.trim(),
+    option_b: option_b.trim(),
+    option_c: option_c.trim(),
+    option_d: option_d.trim(),
+    correct_option: answer,
+    explanation: explanation.trim() || null
+  }).eq("id", id);
+
+  if (error) alert(error.message);
+  else await loadMcqQuestions();
+}
+
+async function deleteMcqQuestion(id) {
+  if (!confirm("Delete this question?")) return;
+
+  const { error } = await db
+    .from("mcq_questions")
+    .delete()
+    .eq("id", id);
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  await loadMcqQuestions();
+  await loadMcqTests();
+}
+
+async function toggleMcqPublish(id, count) {
+  const { data: test, error: fetchError } = await db
+    .from("mcq_tests")
+    .select("is_published")
+    .eq("id", id)
+    .single();
+
+  if (fetchError || !test) {
+    alert(fetchError?.message || "Test not found.");
+    return;
+  }
+
+  if (!test.is_published && count !== 20) {
+    alert(`Add all 20 questions before publishing. Current questions: ${count}/20`);
+    return;
+  }
+
+  const { error } = await db
+    .from("mcq_tests")
+    .update({ is_published: !test.is_published })
+    .eq("id", id);
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  await loadMcqTests();
+}
+
+async function deleteMcqTest(id) {
+  if (!confirm("Delete this Practice Test and all its questions?")) return;
+
+  const { error } = await db
+    .from("mcq_tests")
+    .delete()
+    .eq("id", id);
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  if (String(selectedMcqTestId) === String(id)) {
+    selectedMcqTestId = null;
+    document.getElementById("mcqQuestionArea").classList.add("hidden");
+  }
+
+  await loadMcqTests();
+    }
+  
 function safe(s){
  return String(s??"").replace(/[&<>"']/g,c=>({
   "&":"&amp;",
