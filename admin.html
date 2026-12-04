@@ -348,12 +348,13 @@ async function loadWebsiteStats(){
   msg.textContent = "Statistics updated successfully.";
 }
 async function refreshAll(){
- await loadClasses();
- await loadSubjects();
- await loadChapters();
- await loadMaterials();
- await loadAds();
- await loadWebsiteStats();
+  await loadClasses();
+  await loadSubjects();
+  await loadChapters();
+  await loadMaterials();
+  await loadMcqTests();
+  await loadAds();
+  await loadWebsiteStats();
 }
 
 async function loadClasses(){
