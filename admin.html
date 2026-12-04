@@ -119,6 +119,96 @@ Publish this content
 <div id="materialList"></div>
 </div>
 
+<!-- MCQ PRACTICE TEST MANAGEMENT -->
+
+<div class="card" id="mcqManagement">
+  <h3>📝 MCQ Practice Test Management</h3>
+  <p><small>हर Chapter के लिए अलग 20 Questions वाला Practice Test बनाएं।</small></p>
+
+  <h4>Create Chapter Practice Test</h4>
+
+  <select id="mcqChapter">
+    <option value="">Select Chapter</option>
+  </select>
+
+  <input
+    id="mcqTestTitle"
+    value="Chapter Practice Test"
+    placeholder="Test title"
+  >
+
+  <input
+    id="mcqTestDescription"
+    placeholder="Test description (optional)"
+  >
+
+  <p><strong>Questions:</strong> 20</p>
+  <p><strong>Time Limit:</strong> No Limit</p>
+
+  <button onclick="createMcqTest()">Create Practice Test</button>
+  <p id="mcqCreateMsg"></p>
+
+  <hr>
+
+  <h4>Select Test</h4>
+
+  <select id="mcqTestSelect" onchange="selectMcqTest()">
+    <option value="">Select Practice Test</option>
+  </select>
+
+  <div id="mcqQuestionArea" class="hidden">
+
+    <hr>
+
+    <h4>Add MCQ Question</h4>
+
+    <p id="mcqQuestionCount">Questions: 0 / 20</p>
+
+    <textarea
+      id="mcqQuestionText"
+      placeholder="Enter question"
+      rows="3"
+      style="width:100%;padding:12px;border:1px solid #ccd3df;border-radius:7px"
+    ></textarea>
+
+    <input id="mcqOptionA" placeholder="Option A">
+    <input id="mcqOptionB" placeholder="Option B">
+    <input id="mcqOptionC" placeholder="Option C">
+    <input id="mcqOptionD" placeholder="Option D">
+
+    <label>Correct Answer</label>
+    <select id="mcqCorrect">
+      <option value="A">Option A</option>
+      <option value="B">Option B</option>
+      <option value="C">Option C</option>
+      <option value="D">Option D</option>
+    </select>
+
+    <textarea
+      id="mcqExplanation"
+      placeholder="Explanation (optional)"
+      rows="2"
+      style="width:100%;padding:12px;border:1px solid #ccd3df;border-radius:7px"
+    ></textarea>
+
+    <button id="mcqAddButton" onclick="addMcqQuestion()">
+      Add Question
+    </button>
+
+    <p id="mcqQuestionMsg"></p>
+
+    <hr>
+
+    <h4>Questions in this Test</h4>
+    <div id="mcqQuestionList"></div>
+  </div>
+
+  <hr>
+
+  <h4>All Practice Tests</h4>
+  <div id="mcqTestList">Loading tests...</div>
+</div>
+ 
 <!-- CBSE LIVE ADS MANAGEMENT -->
 
 <div class="card">
